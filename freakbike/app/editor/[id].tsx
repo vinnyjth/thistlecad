@@ -10,7 +10,9 @@ import { useTools } from '../../src/render/useTools';
 import { severityColor, ui } from '../../src/render/theme';
 import { useDocStore } from '../../src/store/docStore';
 import { useUiStore, type Tool } from '../../src/store/uiStore';
+import type { PartDef } from '../../src/parts/types';
 import { FindingsPanel } from '../../src/ui/FindingsPanel';
+import { PartSheet } from '../../src/ui/PartSheet';
 import { ToolRail, TopBar } from '../../src/ui/Toolbar';
 
 /** Keep a chrome press from reaching the canvas gesture underneath. */
@@ -38,11 +40,15 @@ export default function Editor(): React.ReactElement {
   const lockAngles = useUiStore((s) => s.lockAngles);
 
   const [showFindings, setShowFindings] = useState(false);
+  const [showParts, setShowParts] = useState(false);
+  const [armedPart, setArmedPart] = useState<PartDef | null>(null);
   const [zoom, setZoom] = useState(0.25);
 
   const tools = useTools({
     doc, camera, tool, selection, snapEnabled, lockAngles,
     apply, beginEdit, endEdit, select,
+    armedPart,
+    onPartPlaced: () => setArmedPart(null),
   });
 
   // Checks are pure and take about a millisecond here, but they still only
@@ -62,6 +68,10 @@ export default function Editor(): React.ReactElement {
     (t: Tool) => {
       tools.cancelPending();
       setTool(t);
+      // The parts tool has nothing to do until something is armed, so open
+      // the picker with it rather than making that a second, hidden step.
+      if (t === 'part') setShowParts(true);
+      else setArmedPart(null);
     },
     [tools, setTool],
   );
@@ -136,10 +146,45 @@ export default function Editor(): React.ReactElement {
         <Hint bottom={insets.bottom}>Tap to place the first point of a tube.</Hint>
       )}
       {tool === 'bend' && <Hint bottom={insets.bottom}>Tap a tube to add a bend.</Hint>}
-      {tool === 'part' && (
-        <Hint bottom={insets.bottom}>The parts library is not wired to the canvas yet.</Hint>
+      {tool === 'part' && !armedPart && (
+        <Pressable
+          style={[styles.hint, { bottom: insets.bottom + 20 }]}
+          onPress={() => setShowParts(true)}
+          onPointerDown={swallow}
+          accessibilityRole="button"
+          accessibilityLabel="Open the parts list"
+        >
+          <Text style={styles.hintText}>Choose a part to place.</Text>
+        </Pressable>
+      )}
+      {tool === 'part' && armedPart && (
+        <View style={[styles.actions, { bottom: insets.bottom + 20 }]} onPointerDown={swallow}>
+          <Pressable style={styles.actionGhost} onPress={() => setArmedPart(null)}>
+            <Text style={styles.actionGhostText}>Cancel</Text>
+          </Pressable>
+          <View style={[styles.action, styles.armed]}>
+            <Text style={styles.actionText}>Tap to place the {armedPart.name}</Text>
+          </View>
+        </View>
       )}
       {tool === 'measure' && <Hint bottom={insets.bottom}>Measuring is not wired up yet.</Hint>}
+
+      <Modal
+        visible={showParts}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowParts(false)}
+      >
+        <PartSheet
+          archetype={doc.archetype}
+          armed={armedPart}
+          onArm={(def) => {
+            setArmedPart(def);
+            if (def) setShowParts(false);
+          }}
+          onClose={() => setShowParts(false)}
+        />
+      </Modal>
 
       <Modal
         visible={showFindings}
@@ -223,6 +268,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionDisabled: { opacity: 0.4 },
+  armed: { backgroundColor: ui.accent },
   actionText: { color: '#0b0e12', fontSize: 15, fontWeight: '700' },
   actionGhost: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 18, ...PANEL },
   actionGhostText: { color: ui.text, fontSize: 15, fontWeight: '600' },

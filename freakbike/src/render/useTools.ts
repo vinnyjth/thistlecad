@@ -21,15 +21,17 @@ import { runOnJS } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import type { NodeId, Sketch } from '../model/doc';
-import { addNode, addTube, moveNode, splitTubeAt } from '../model/docOps';
+import { addNode, addPart, addTube, moveNode, splitTubeAt } from '../model/docOps';
 import { hitTest } from '../model/hitTest';
 import { levelPoint } from '../model/level';
 import { solvePlacements } from '../model/placement';
+import { mountCandidates, snapMount } from '../model/mountSnap';
 import { buildSnapIndex, headingsAt } from '../model/snapIndex';
 import { resolveTouch, snapLabel, type TouchSnapResult } from '../model/snapTouch';
 import type { Vec2 } from '../model/vec2';
 import { screenToWorld, tolFor } from './camera';
 import type { CameraValues } from './useCamera';
+import { defaultParams, type PartDef } from '../parts/types';
 import type { Selection, Tool } from '../store/uiStore';
 
 export interface ToolDeps {
@@ -43,6 +45,10 @@ export interface ToolDeps {
   beginEdit: (key: string) => void;
   endEdit: () => void;
   select: (s: Selection) => void;
+  /** The part awaiting placement, if the picker has armed one. */
+  armedPart: PartDef | null;
+  /** Called once a part has been dropped, so the picker can disarm. */
+  onPartPlaced: () => void;
 }
 
 export interface ToolState {
@@ -131,10 +137,47 @@ export function useTools(deps: ToolDeps): ToolState {
     [cam],
   );
 
+  /**
+   * Drop an armed part at a touch, snapping it onto a compatible mount.
+   *
+   * Falls back to a free-floating placement when nothing compatible is near,
+   * rather than refusing the drop — the checks report unmounted parts, and
+   * silently ignoring a tap is worse than placing something loose.
+   */
+  const placePart = useCallback(
+    (def: PartDef, x: number, y: number) => {
+      const d = live.current;
+      const c = cam();
+      const world = toWorld(screenToWorld(c, { x, y }));
+      const params = defaultParams(def);
+      const fit = snapMount(
+        def.id,
+        params,
+        world,
+        mountCandidates(d.doc, placementsRef.current),
+        tolFor(c, 38),
+      );
+      d.apply((doc) =>
+        addPart(doc, def.id, fit ? fit.p : world, {
+          params,
+          rotation: fit ? fit.rotationDeg : 0,
+          ...(fit ? { bindings: [{ mount: fit.mount.id, to: fit.candidate.target }] } : {}),
+        }).sketch,
+      );
+      d.onPartPlaced();
+    },
+    [cam],
+  );
+
   /** A clean tap: place a point, insert a bend, or change the selection. */
   const onTap = useCallback(
     (x: number, y: number) => {
       const d = live.current;
+
+      if (d.tool === 'part' && d.armedPart) {
+        placePart(d.armedPart, x, y);
+        return;
+      }
 
       if (d.tool === 'tube') {
         const prev = pendingRef.current;
@@ -159,7 +202,7 @@ export function useTools(deps: ToolDeps): ToolState {
         else d.select({ kind: 'none' });
       }
     },
-    [pick, resolve, setPendingBoth],
+    [pick, resolve, setPendingBoth, placePart],
   );
 
   /** A drag that has actually moved: grab a node, in select mode only. */
