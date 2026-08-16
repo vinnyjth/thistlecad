@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Freakbike",
+    "slug": "freakbike",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "freakbike",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.differential.freakbike"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#12161c",
+          "resizeMode": "contain"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

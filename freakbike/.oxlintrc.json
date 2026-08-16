@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "env": {
+    "es2024": true
+  },
+  "ignorePatterns": ["node_modules", ".expo", "dist", "test/golden"],
+  "rules": {
+    "no-unused-vars": "error",
+    "eqeqeq": "warn"
+  }
+}
