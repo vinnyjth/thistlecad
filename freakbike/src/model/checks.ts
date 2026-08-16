@@ -128,6 +128,26 @@ export function deriveGeometry(s: Sketch): Geometry {
   };
 }
 
+/** Something a person would recognise, rather than an internal node id. */
+const ROLE_NAME: Partial<Record<NonNullable<Sketch['nodes'][string]['role']>, string>> = {
+  bb: 'the bottom bracket',
+  jackshaft: 'the jackshaft',
+  headTop: 'the top of the head tube',
+  headBottom: 'the bottom of the head tube',
+  crown: 'the fork crown',
+  seatClamp: 'the seat clamp',
+  rearAxle: 'the rear axle',
+  frontAxle: 'the front axle',
+};
+
+function nodeName(s: Sketch, id: string): string {
+  const n = s.nodes[id];
+  if (!n) return 'that joint';
+  if (n.label) return n.label.toLowerCase();
+  if (n.role && ROLE_NAME[n.role]) return ROLE_NAME[n.role]!;
+  return 'that joint';
+}
+
 function findRole(s: Sketch, levelled: Record<string, Vec2>, role: string): Vec2 | null {
   for (const [id, n] of Object.entries(s.nodes)) {
     if (n.role === role) return levelled[id]!;
@@ -447,7 +467,9 @@ function checkStructure(s: Sketch, out: Finding[], arch: Archetype): void {
     const severity: Severity =
       arch === 'tallbike' || arch === 'longtail' || arch === 'frontLoad' ? 'warn' : 'info';
     const brace = suggestBrace(s);
-    const where = brace ? ` A tube between ${brace.a} and ${brace.b} would take one out.` : '';
+    const where = brace
+      ? ` A tube between ${nodeName(s, brace.a)} and ${nodeName(s, brace.b)} would take one out.`
+      : '';
     out.push({
       id: 'structure.mechanisms', severity,
       title: `${r.mechanisms} un-triangulated ${r.mechanisms === 1 ? 'bay' : 'bays'}`,

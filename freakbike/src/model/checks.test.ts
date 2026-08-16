@@ -245,6 +245,14 @@ describe('structure', () => {
     expect(f).toBeDefined();
     expect(f!.severity).toBe('warn');
   });
+
+  it('names the suggested brace in words, not internal node ids', () => {
+    const f = find(runChecks(tallbikeTemplate()), 'structure.mechanisms')!;
+    expect(f.message).toMatch(/A tube between .+ and .+ would take one out\./);
+    // 'bb' and 'bbLower' are ids; the reader should see the labels instead.
+    expect(f.message).not.toMatch(/between bb and/);
+    expect(f.message).toMatch(/pedalling bb|jackshaft|bottom bracket/i);
+  });
 });
 
 describe('drivetrain', () => {

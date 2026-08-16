@@ -13,3 +13,6 @@ test/out/
 
 *.log
 .DS_Store
+
+# Copied from node_modules by `npm run setup:web`.
+public/canvaskit.wasm
