@@ -129,6 +129,15 @@ const css = `
     body { border-radius: 0; box-shadow: none; width: 100vw; height: 100vh; }
   }
   #root { position: absolute; inset: 0; display: flex; }
+  #nowasm {
+    position: absolute; inset: 0; z-index: 9;
+    display: flex; flex-direction: column; gap: 10px;
+    align-items: center; justify-content: center;
+    padding: 32px; text-align: center;
+    background: #12161c; color: #8b95a3; font-size: 13px; line-height: 1.5;
+  }
+  #nowasm strong { display: block; color: #e8e3d8; font-size: 15px; }
+  #nowasm code { color: #d9643a; font-family: ui-monospace, Menlo, monospace; }
 `;
 
 /**
@@ -140,10 +149,32 @@ const css = `
  * 2. Everything the bundle would fetch is answered from memory instead. The
  *    wasm response carries a real application/wasm content type so
  *    WebAssembly.instantiateStreaming is satisfied rather than falling back.
+ * 3. Skia on the web IS WebAssembly, so a host whose CSP omits
+ *    wasm-unsafe-eval cannot run this page at all. Probe for it up front:
+ *    without the probe the failure surfaces as the loading spinner never
+ *    going away, which reads like a hang rather than an answer.
  */
 const shim = `
 (function () {
   try { history.replaceState(null, '', '/'); } catch (e) {}
+
+  try {
+    new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]));
+  } catch (e) {
+    document.addEventListener('DOMContentLoaded', function () {
+      var el = document.createElement('div');
+      el.id = 'nowasm';
+      el.innerHTML =
+        '<strong>This page cannot run here.</strong>' +
+        "<div>Freakbike draws with Skia, which is WebAssembly, and this " +
+        "host's content policy does not permit compiling it " +
+        '(<code>wasm-unsafe-eval</code>).</div>' +
+        '<div>Nothing is wrong with the app — it needs somewhere that ' +
+        'allows wasm. Opening this file straight from disk works.</div>';
+      document.body.appendChild(el);
+    });
+    return;
+  }
 
   var b64 = function (s) {
     var bin = atob(s), out = new Uint8Array(bin.length);
@@ -207,7 +238,12 @@ const loaderStub = `
 })();
 `;
 
-const html = `<title>Freakbike</title>
+// The charset declaration is not redundant with whatever <head> the host
+// wraps this in: served without a charset parameter, every em dash in the
+// app's own copy renders as mojibake. It has to stay inside the first 1024
+// bytes, so it goes first.
+const html = `<meta charset="utf-8">
+<title>Freakbike</title>
 <style>${css}</style>
 <div id="root"></div>
 <script>window.__FB_WASM_GZ__=${JSON.stringify(wasmGz.toString('base64'))};</script>
