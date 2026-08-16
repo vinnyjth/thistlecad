@@ -156,16 +156,21 @@ const STAY = THEME_COLORS.stay;
  *  colour because it is the member that matters most on this machine. */
 const MAST = THEME_COLORS.accent;
 
+// Landing points are vertices OF the tube they land on, not free-floating
+// points that merely happen to sit at the same coordinates. That is what
+// makes the frame one connected structure: a top tube brazed onto the side of
+// a head tube shares a joint with it, and dragging the head tube has to take
+// the top tube along.
 const TUBES: TubeSpec[] = [
-  { key: 'htU', path: ['htTopU', 'htBotU'], label: 'Head tube (upper)', color: FRAME },
+  { key: 'htU', path: ['htTopU', 'ttAtHtU', 'dtAtHtU', 'htBotU'], label: 'Head tube (upper)', color: FRAME },
   { key: 'ttU', path: ['ttAtHtU', 'ttAtStU'], label: 'Top tube (upper)', color: FRAME },
   { key: 'dtU', path: ['dtAtHtU', 'bb'], label: 'Down tube (upper)', color: FRAME },
-  { key: 'stU', path: ['bb', 'stTopU'], label: 'Seat tube (upper)', color: FRAME },
+  { key: 'stU', path: ['bb', 'ttAtStU', 'stTopU'], label: 'Seat tube (upper)', color: FRAME },
 
   { key: 'mast', path: ['mastTop', 'mastBot'], label: 'Mast', color: MAST, radii: [16, 16] },
   { key: 'mastSleeve', path: ['htBotU', 'mastTop'], label: 'Mast sleeve', color: MAST, radii: [19, 19] },
 
-  { key: 'htL', path: ['htTopL', 'mastBot'], label: 'Head tube (lower)', color: FRAME },
+  { key: 'htL', path: ['htTopL', 'ttAtHtL', 'dtAtHtL', 'mastBot', 'crownL'], label: 'Head tube (lower)', color: FRAME },
   { key: 'ttL', path: ['ttAtHtL', 'stTopL'], label: 'Top tube (lower)', color: FRAME },
   { key: 'dtL', path: ['dtAtHtL', 'bbLower'], label: 'Down tube (lower)', color: FRAME },
   { key: 'stL', path: ['bbLower', 'stTopL'], label: 'Seat tube (lower)', color: FRAME },
