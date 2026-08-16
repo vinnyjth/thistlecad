@@ -14,33 +14,53 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Canvas, Group, Skia, type SkMatrix } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import { runOnJS, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import type { Sketch } from '../model/doc';
 import { buildScene, type Scene } from '../model/scene';
 import { fitTo, MAX_ZOOM, MIN_ZOOM } from './camera';
 import type { CameraValues } from './useCamera';
 import { DrawCmds, Silhouette } from './drawScene';
+import { Overlay } from './Overlay';
+import type { OverlayData } from './overlayData';
 import { theme, ui } from './theme';
 
 export interface SketchCanvasProps {
   doc: Sketch;
   camera: CameraValues;
-  /** Extra Skia content drawn in WORLD space, above the sketch. */
-  children?: React.ReactNode;
-  /** Extra Skia content drawn in SCREEN space (handles, indicators). */
-  overlay?: React.ReactNode;
+  /**
+   * Handles, the snap indicator and the in-progress tube, as plain data.
+   * Passed as data rather than as elements so the calling screen never has to
+   * import anything Skia-touching — see overlayData.ts.
+   */
+  overlay?: OverlayData;
   /** A gesture to race against pan/zoom — the active tool's own handler. */
-  toolGesture?: ReturnType<typeof Gesture.Pan>;
+  toolGesture?: ReturnType<typeof Gesture.Race>;
   onLayout?: (size: { width: number; height: number }) => void;
+  /**
+   * Fired when a pan/pinch SETTLES, not while it runs. On-canvas handles need
+   * the zoom as a plain number to stay a constant screen size, and reading a
+   * shared value during render would re-render the tree on every frame of a
+   * pinch — exactly what driving Skia from shared values avoids.
+   */
+  onZoomSettled?: (k: number) => void;
+  /**
+   * Whether a double tap re-frames the drawing.
+   *
+   * Off for tools where tapping is the primary action. A tube is laid down
+   * by tapping repeatedly, and a double-tap recogniser sitting in front of
+   * that silently eats every second point.
+   */
+  enableDoubleTapFit?: boolean;
 }
 
 export function SketchCanvas({
   doc,
   camera,
-  children,
   overlay,
   toolGesture,
   onLayout,
+  onZoomSettled,
+  enableDoubleTapFit = true,
 }: SketchCanvasProps): React.ReactElement {
   const size = useSharedValue({ width: 0, height: 0 });
   const startTx = useSharedValue(0);
@@ -65,8 +85,9 @@ export function SketchCanvas({
       camera.tx.value = c.tx;
       camera.ty.value = c.ty;
       camera.k.value = c.k;
+      onZoomSettled?.(c.k);
     },
-    [scene, camera],
+    [scene, camera, onZoomSettled],
   );
 
   // Frame on layout, not in an effect. Layout runs after the first paint, so
@@ -123,6 +144,9 @@ export function SketchCanvas({
       camera.k.value = k;
       camera.tx.value = e.focalX - (e.focalX - startTx.value) * ratio;
       camera.ty.value = e.focalY - (e.focalY - startTy.value) * ratio;
+    })
+    .onEnd(() => {
+      if (onZoomSettled) runOnJS(onZoomSettled)(camera.k.value);
     });
 
   // Double tap re-frames — the universal "I am lost, show me the whole thing".
@@ -136,14 +160,20 @@ export function SketchCanvas({
       camera.tx.value = c.tx;
       camera.ty.value = c.ty;
       camera.k.value = c.k;
+      if (onZoomSettled) runOnJS(onZoomSettled)(c.k);
     });
 
-  // Pan and pinch run together and always win over the tool's single-finger
-  // gesture, so navigation is never trapped behind a mode.
+  // Navigation is two-fingered and the tools are one-fingered, so they do not
+  // actually compete and must run SIMULTANEOUSLY. Composing them with
+  // Exclusive instead gives the pan priority while it waits to see whether a
+  // second finger arrives, which starves the tool gesture: taps register as
+  // "begun" and then never activate, so nothing is ever placed.
   const navigate = Gesture.Simultaneous(pan, pinch);
-  const composed = toolGesture
-    ? Gesture.Exclusive(navigate, doubleTap, toolGesture)
-    : Gesture.Exclusive(navigate, doubleTap);
+  const taps =
+    toolGesture && enableDoubleTapFit
+      ? Gesture.Exclusive(doubleTap, toolGesture)
+      : (toolGesture ?? doubleTap);
+  const composed = Gesture.Simultaneous(navigate, taps);
 
   return (
     <GestureDetector gesture={composed}>
@@ -153,10 +183,8 @@ export function SketchCanvas({
             <Silhouette cmds={scene.silhouette} />
             <DrawCmds cmds={scene.body} />
             <DrawCmds cmds={scene.overlay} />
-            {children}
+            {overlay && <Overlay doc={doc} {...overlay} />}
           </Group>
-          {/* Un-transformed: handles stay 44pt whatever the zoom. */}
-          {overlay}
         </Canvas>
       </View>
     </GestureDetector>

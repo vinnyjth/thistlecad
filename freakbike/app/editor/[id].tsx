@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,11 +6,15 @@ import { runChecks } from '../../src/model/checks';
 import { buildSpec } from '../../src/model/spec';
 import { CanvasHost } from '../../src/render/CanvasHost';
 import { useCamera } from '../../src/render/useCamera';
+import { useTools } from '../../src/render/useTools';
 import { severityColor, ui } from '../../src/render/theme';
 import { useDocStore } from '../../src/store/docStore';
-import { useUiStore } from '../../src/store/uiStore';
+import { useUiStore, type Tool } from '../../src/store/uiStore';
 import { FindingsPanel } from '../../src/ui/FindingsPanel';
 import { ToolRail, TopBar } from '../../src/ui/Toolbar';
+
+/** Keep a chrome press from reaching the canvas gesture underneath. */
+const swallow = (e: { stopPropagation: () => void }): void => e.stopPropagation();
 
 export default function Editor(): React.ReactElement {
   const router = useRouter();
@@ -18,6 +22,9 @@ export default function Editor(): React.ReactElement {
   const camera = useCamera();
 
   const doc = useDocStore((s) => s.doc);
+  const apply = useDocStore((s) => s.apply);
+  const beginEdit = useDocStore((s) => s.beginEdit);
+  const endEdit = useDocStore((s) => s.endEdit);
   const undo = useDocStore((s) => s.undo);
   const redo = useDocStore((s) => s.redo);
   const past = useDocStore((s) => s.past);
@@ -25,24 +32,62 @@ export default function Editor(): React.ReactElement {
 
   const tool = useUiStore((s) => s.tool);
   const setTool = useUiStore((s) => s.setTool);
+  const selection = useUiStore((s) => s.selection);
+  const select = useUiStore((s) => s.select);
+  const snapEnabled = useUiStore((s) => s.snapEnabled);
+  const lockAngles = useUiStore((s) => s.lockAngles);
 
   const [showFindings, setShowFindings] = useState(false);
+  const [zoom, setZoom] = useState(0.25);
 
-  // Checks are pure and take about a millisecond at these sizes, but they are
-  // still only recomputed when the document changes — never while panning.
+  const tools = useTools({
+    doc, camera, tool, selection, snapEnabled, lockAngles,
+    apply, beginEdit, endEdit, select,
+  });
+
+  // Checks are pure and take about a millisecond here, but they still only
+  // run when the document changes — never while panning.
   const findings = useMemo(() => runChecks(doc), [doc]);
   const spec = useMemo(() => buildSpec(doc), [doc]);
 
   const worst = findings[0];
   const badge = worst
-    ? { count: findings.filter((f) => f.severity !== 'info').length, color: severityColor(worst.severity) }
+    ? {
+        count: findings.filter((f) => f.severity !== 'info').length,
+        color: severityColor(worst.severity),
+      }
     : null;
+
+  const switchTool = useCallback(
+    (t: Tool) => {
+      tools.cancelPending();
+      setTool(t);
+    },
+    [tools, setTool],
+  );
 
   return (
     <View style={styles.screen}>
-      <CanvasHost doc={doc} camera={camera} />
+      <CanvasHost
+        doc={doc}
+        camera={camera}
+        toolGesture={tools.gesture}
+        onZoomSettled={setZoom}
+        // Tapping is how a tube gets drawn, so the double-tap recogniser
+        // only runs where taps are not the primary action.
+        enableDoubleTapFit={tool === 'select'}
+        overlay={{
+          selection,
+          indicator: tools.indicator,
+          pending: tools.pending,
+          k: zoom,
+        }}
+      />
 
-      <View style={[styles.chrome, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+      <View
+        style={[styles.chrome, { paddingTop: insets.top + 8 }]}
+        pointerEvents="box-none"
+      >
         <TopBar
           title={doc.name}
           canUndo={past.length > 0}
@@ -53,20 +98,48 @@ export default function Editor(): React.ReactElement {
           onToggleFindings={() => setShowFindings(true)}
           findingsBadge={badge}
         />
-        <ToolRail tool={tool} onChange={setTool} />
+        <ToolRail tool={tool} onChange={switchTool} />
       </View>
 
-      {/* Placeholder until the drawing tools land — better an honest note
-          than a rail of buttons that silently do nothing. */}
-      {tool !== 'select' && (
-        <View style={[styles.hint, { bottom: insets.bottom + 20 }]} pointerEvents="none">
-          <Text style={styles.hintText}>
-            {tool === 'part'
-              ? 'The parts library is not wired to the canvas yet.'
-              : 'Drawing tools are not wired up yet — pinch and drag to look around.'}
-          </Text>
+      {/* Replaces the hover feedback touch does not have. */}
+      {tools.hud !== '' && (
+        <View style={[styles.hud, { top: insets.top + 60 }]} pointerEvents="none">
+          <Text style={styles.hudText}>{tools.hud}</Text>
         </View>
       )}
+
+      {tool === 'tube' && tools.pending.length > 0 && (
+        <View
+          style={[styles.actions, { bottom: insets.bottom + 20 }]}
+          // Stop a press on the chrome from also registering as a canvas
+          // tap. The gesture recogniser hit-tests from the root, so without
+          // this, pressing "Finish tube" immediately starts a new one.
+          onPointerDown={swallow}
+        >
+          <Pressable style={styles.actionGhost} onPress={tools.cancelPending}>
+            <Text style={styles.actionGhostText}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.action, tools.pending.length < 2 && styles.actionDisabled]}
+            onPress={tools.commitPending}
+            disabled={tools.pending.length < 2}
+          >
+            <Text style={styles.actionText}>
+              Finish tube ({tools.pending.length}{' '}
+              {tools.pending.length === 1 ? 'point' : 'points'})
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {tool === 'tube' && tools.pending.length === 0 && (
+        <Hint bottom={insets.bottom}>Tap to place the first point of a tube.</Hint>
+      )}
+      {tool === 'bend' && <Hint bottom={insets.bottom}>Tap a tube to add a bend.</Hint>}
+      {tool === 'part' && (
+        <Hint bottom={insets.bottom}>The parts library is not wired to the canvas yet.</Hint>
+      )}
+      {tool === 'measure' && <Hint bottom={insets.bottom}>Measuring is not wired up yet.</Hint>}
 
       <Modal
         visible={showFindings}
@@ -93,21 +166,66 @@ export default function Editor(): React.ReactElement {
   );
 }
 
+function Hint({
+  children,
+  bottom,
+}: {
+  children: React.ReactNode;
+  bottom: number;
+}): React.ReactElement {
+  return (
+    <View style={[styles.hint, { bottom: bottom + 20 }]} pointerEvents="none">
+      <Text style={styles.hintText}>{children}</Text>
+    </View>
+  );
+}
+
+const PANEL = {
+  backgroundColor: ui.panel,
+  borderColor: ui.panelBorder,
+  borderWidth: StyleSheet.hairlineWidth,
+} as const;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ui.canvas },
   chrome: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  hud: {
+    position: 'absolute',
+    alignSelf: 'center',
+    borderRadius: 999,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    ...PANEL,
+  },
+  hudText: {
+    color: ui.snap,
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
   hint: {
     position: 'absolute',
     left: 16,
     right: 16,
-    backgroundColor: ui.panel,
-    borderColor: ui.panelBorder,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 14,
+    ...PANEL,
   },
   hintText: { color: ui.textDim, fontSize: 13, textAlign: 'center' },
+  actions: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', gap: 10 },
+  action: {
+    flex: 1,
+    backgroundColor: ui.accent,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionDisabled: { opacity: 0.4 },
+  actionText: { color: '#0b0e12', fontSize: 15, fontWeight: '700' },
+  actionGhost: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 18, ...PANEL },
+  actionGhostText: { color: ui.text, fontSize: 15, fontWeight: '600' },
   sheet: { flex: 1, backgroundColor: ui.canvas },
   sheetHeader: {
     flexDirection: 'row',

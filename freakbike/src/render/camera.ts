@@ -52,11 +52,24 @@ export function zoomAbout(c: Camera, screen: Vec2, factor: number): Camera {
   };
 }
 
+/**
+ * The extent a nearly-empty sketch is framed at.
+ *
+ * Fitting the true bounds of a blank canvas means fitting a point, which
+ * pins the zoom to MAX_ZOOM — around 8 px/mm, where a fingertip covers 5mm
+ * and the first tube you draw is a few centimetres long. Framing a
+ * bike-sized area instead means the first stroke lands at a sane scale.
+ */
+export const EMPTY_EXTENT_MM = 1800;
+
 /** Fit `bounds` into a viewport, with padding in points. */
 export function fitTo(bounds: Rect, width: number, height: number, pad = 48): Camera {
   'worklet';
-  const w = Math.max(1, bounds.maxX - bounds.minX);
-  const h = Math.max(1, bounds.maxY - bounds.minY);
+  const rawW = bounds.maxX - bounds.minX;
+  const rawH = bounds.maxY - bounds.minY;
+  const degenerate = !(rawW > 1) && !(rawH > 1);
+  const w = degenerate ? EMPTY_EXTENT_MM : Math.max(1, rawW);
+  const h = degenerate ? EMPTY_EXTENT_MM * 0.8 : Math.max(1, rawH);
   const k = Math.min(
     MAX_ZOOM,
     Math.max(MIN_ZOOM, Math.min((width - pad * 2) / w, (height - pad * 2) / h)),

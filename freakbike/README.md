@@ -15,8 +15,8 @@ Then the app tells you whether the result would actually ride.
 
 ## Status
 
-The pure layers are complete and tested. The app shell renders and navigates;
-the drawing tools are not wired to the canvas yet.
+The pure layers are complete and tested, and the editor draws. Parts cannot
+yet be placed on the canvas, and nothing is saved between launches.
 
 | | |
 |---|---|
@@ -28,7 +28,7 @@ the drawing tools are not wired to the canvas yet.
 | Skia canvas, pan and pinch | done |
 | Undo/redo store | done |
 | Gallery and editor screens | done |
-| Drawing tools, touch snapping | not yet |
+| Drawing tools, touch snapping | done |
 | Parts onto the canvas | not yet |
 | Save/load, PNG share | not yet |
 
