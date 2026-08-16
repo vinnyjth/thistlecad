@@ -15,8 +15,10 @@ Then the app tells you whether the result would actually ride.
 
 ## Status
 
-The pure layers are complete and tested, and the editor draws and places
-parts. Nothing is saved between launches yet.
+Everything in v1 is built. The pure layers are fully tested, and the editor
+has been driven end to end in a browser: draw, place parts, read the numbers,
+back out, reopen. The share sheet is the one thing that cannot be exercised
+here — it needs a device.
 
 | | |
 |---|---|
@@ -30,7 +32,8 @@ parts. Nothing is saved between launches yet.
 | Gallery and editor screens | done |
 | Drawing tools, touch snapping | done |
 | Parts onto the canvas | done |
-| Save/load, PNG share | not yet |
+| Save/load and gallery | done |
+| PNG share to the iOS share sheet | written, needs a device |
 
 ## Running it
 
@@ -58,6 +61,10 @@ npm run doctor     # validates native deps against the SDK pins
 `npm test` writes `test/out/tallbike.png`, `tallbike.svg` and a contact sheet
 of the whole parts library. Opening those is the fastest way to see whether a
 change to the geometry did what you meant — no simulator involved.
+
+**What cannot be checked here:** the iOS build itself, gesture *feel* (snap
+tolerances, precision, haptics), Skia's GPU performance on a real device, and
+the share sheet — `expo-sharing` reports itself unavailable on the web.
 
 **Always run these from `freakbike/`.** Run vitest from the repo root and it
 walks up, finds ThistleCAD's `vite.config.ts`, and fails confusingly.
@@ -110,6 +117,19 @@ A few decisions that are easy to undo by accident:
   joints are welded rather than pinned. Projecting tube ends are stripped
   first, and the finding is informational except on load-carrying archetypes.
   The useful signal is how the count *changes* as bracing is added or removed.
+
+- **Screens must not import anything that touches Skia.** On the web, Skia is
+  CanvasKit-wasm and the binding does not exist until `LoadSkiaWeb` has run;
+  an eager import from a screen captures it as `undefined` and the canvas dies
+  with "Cannot read properties of undefined (reading 'Matrix')". Only the
+  lazily-loaded `SketchCanvas` may import it. That is why the camera hook
+  lives in `useCamera.ts`, the overlay is passed as data (`overlayData.ts`),
+  and `exportImage.ts` imports Skia `type`-only.
+- **Storage is platform-split.** `fileStore.ts` uses expo-file-system on
+  device; `fileStore.web.ts` uses localStorage, because the web build of
+  expo-file-system has no synchronous read or write and the native path would
+  silently save nothing. Saves are synchronous so the background flush can
+  finish before iOS suspends the process.
 
 Code copied from ThistleCAD is listed in [VENDORED.md](VENDORED.md). It was
 copied rather than imported for reasons documented there; do not re-sync it

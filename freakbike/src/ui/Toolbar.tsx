@@ -55,6 +55,8 @@ export function TopBar({
   onRedo,
   onToggleFindings,
   findingsBadge,
+  onShare,
+  sharing,
 }: {
   title: string;
   canUndo: boolean;
@@ -64,6 +66,8 @@ export function TopBar({
   onRedo: () => void;
   onToggleFindings: () => void;
   findingsBadge: { count: number; color: string } | null;
+  onShare: () => void;
+  sharing: boolean;
 }): React.ReactElement {
   return (
     <View style={styles.topBar} pointerEvents="box-none">
@@ -76,6 +80,12 @@ export function TopBar({
       <View style={styles.topRight}>
         <IconButton label="Undo" glyph="↺" onPress={onUndo} disabled={!canUndo} />
         <IconButton label="Redo" glyph="↻" onPress={onRedo} disabled={!canRedo} />
+        <IconButton
+          label="Share a picture of this bike"
+          glyph={sharing ? '…' : '↥'}
+          onPress={onShare}
+          disabled={sharing}
+        />
         <Pressable
           onPress={onToggleFindings}
           style={styles.iconButton}

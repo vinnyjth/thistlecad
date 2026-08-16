@@ -1,14 +1,16 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runChecks } from '../../src/model/checks';
 import { buildSpec } from '../../src/model/spec';
 import { CanvasHost } from '../../src/render/CanvasHost';
+import { shareImage, type CanvasRef } from '../../src/render/exportImage';
 import { useCamera } from '../../src/render/useCamera';
 import { useTools } from '../../src/render/useTools';
 import { severityColor, ui } from '../../src/render/theme';
 import { useDocStore } from '../../src/store/docStore';
+import { useAutosave } from '../../src/store/useAutosave';
 import { useUiStore, type Tool } from '../../src/store/uiStore';
 import type { PartDef } from '../../src/parts/types';
 import { FindingsPanel } from '../../src/ui/FindingsPanel';
@@ -43,6 +45,10 @@ export default function Editor(): React.ReactElement {
   const [showParts, setShowParts] = useState(false);
   const [armedPart, setArmedPart] = useState<PartDef | null>(null);
   const [zoom, setZoom] = useState(0.25);
+  const [sharing, setSharing] = useState(false);
+  const canvasRef = useRef<CanvasRef | null>(null);
+
+  useAutosave(doc);
 
   const tools = useTools({
     doc, camera, tool, selection, snapEnabled, lockAngles,
@@ -64,6 +70,17 @@ export default function Editor(): React.ReactElement {
       }
     : null;
 
+  const onShare = useCallback(async () => {
+    setSharing(true);
+    try {
+      await shareImage(canvasRef.current, doc);
+    } catch {
+      // A cancelled share sheet is not an error worth reporting.
+    } finally {
+      setSharing(false);
+    }
+  }, [doc]);
+
   const switchTool = useCallback(
     (t: Tool) => {
       tools.cancelPending();
@@ -83,6 +100,9 @@ export default function Editor(): React.ReactElement {
         camera={camera}
         toolGesture={tools.gesture}
         onZoomSettled={setZoom}
+        onCanvasRef={(r) => {
+          canvasRef.current = r;
+        }}
         // Tapping is how a tube gets drawn, so the double-tap recogniser
         // only runs where taps are not the primary action.
         enableDoubleTapFit={tool === 'select'}
@@ -107,6 +127,8 @@ export default function Editor(): React.ReactElement {
           onRedo={redo}
           onToggleFindings={() => setShowFindings(true)}
           findingsBadge={badge}
+          onShare={onShare}
+          sharing={sharing}
         />
         <ToolRail tool={tool} onChange={switchTool} />
       </View>

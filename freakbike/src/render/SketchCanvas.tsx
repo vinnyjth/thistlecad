@@ -12,7 +12,14 @@
 
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { Canvas, Group, Skia, type SkMatrix } from '@shopify/react-native-skia';
+import {
+  Canvas,
+  Group,
+  Skia,
+  useCanvasRef,
+  type CanvasRef,
+  type SkMatrix,
+} from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import type { Sketch } from '../model/doc';
@@ -51,6 +58,8 @@ export interface SketchCanvasProps {
    * that silently eats every second point.
    */
   enableDoubleTapFit?: boolean;
+  /** Handed the live canvas so the caller can snapshot it for export. */
+  onCanvasRef?: (ref: CanvasRef | null) => void;
 }
 
 export function SketchCanvas({
@@ -61,7 +70,13 @@ export function SketchCanvas({
   onLayout,
   onZoomSettled,
   enableDoubleTapFit = true,
+  onCanvasRef,
 }: SketchCanvasProps): React.ReactElement {
+  const canvasRef = useCanvasRef();
+  useEffect(() => {
+    onCanvasRef?.(canvasRef.current);
+    return () => onCanvasRef?.(null);
+  }, [onCanvasRef, canvasRef]);
   const size = useSharedValue({ width: 0, height: 0 });
   const startTx = useSharedValue(0);
   const startTy = useSharedValue(0);
@@ -178,7 +193,7 @@ export function SketchCanvas({
   return (
     <GestureDetector gesture={composed}>
       <View style={styles.fill} onLayout={handleLayout} collapsable={false}>
-        <Canvas style={styles.fill}>
+        <Canvas style={styles.fill} ref={canvasRef}>
           <Group matrix={matrix}>
             <Silhouette cmds={scene.silhouette} />
             <DrawCmds cmds={scene.body} />
