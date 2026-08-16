@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "doctor": "npx expo-doctor",
     "deps:check": "npx expo install --check",
-    "setup:web": "setup-skia-web public"
+    "setup:web": "setup-skia-web public",
+    "artifact": "node tools/buildArtifact.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.10",

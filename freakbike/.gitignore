@@ -16,3 +16,6 @@ test/out/
 
 # Copied from node_modules by `npm run setup:web`.
 public/canvaskit.wasm
+
+# Single-file web artifact, built by tools/buildArtifact.mjs.
+dist-artifact/
