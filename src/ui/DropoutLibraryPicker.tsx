@@ -99,7 +99,6 @@ export function DropoutLibraryPicker({
           {shown.length === 0 && <li className="hint">No dropouts match “{query}”.</li>}
         </ul>
       )}
-      <p className="hint dim">Dropout geometry from BikeCAD (bikecad.ca), used with permission.</p>
     </div>
   );
 }
