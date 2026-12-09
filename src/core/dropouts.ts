@@ -84,8 +84,8 @@ export const DROPOUT_STYLES: DropoutStyleMeta[] = [
   },
   {
     id: 'library',
-    label: 'BikeCAD library…',
-    note: 'Manufacturer dropouts from BikeCAD, aligned to the chainstay',
+    label: 'Dropout library…',
+    note: '168 manufacturer dropouts, aligned to the chainstay',
     csAttach: { x: 0, y: 0 },
     ssAttach: { x: 0, y: 0 },
     axleDiameter: 12,

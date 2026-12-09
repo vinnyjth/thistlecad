@@ -71,19 +71,24 @@ export function NumberInput({
     dragState.current = null;
   }, [onCommit]);
 
+  // Arrow keys step from what's on screen; Shift = ×10, Alt = ×0.1.
   const nudge = useCallback(
-    (dir: number) => {
-      onChange(clamp(Number((value + dir * step).toFixed(6))));
+    (dir: number, mult: number) => {
+      const shown = focused ? parseFloat(text.replace(',', '.')) : value;
+      const base = Number.isFinite(shown) ? shown : value;
+      const v = clamp(Number((base + dir * step * mult).toFixed(6)));
+      onChange(v);
       onCommit();
+      setText(v.toFixed(mult < 1 ? Math.max(dp, 1) : dp));
     },
-    [value, step, clamp, onChange, onCommit],
+    [focused, text, value, step, dp, clamp, onChange, onCommit],
   );
 
   return (
     <label className="num-field">
       <span
         className="num-label"
-        title="Drag to adjust"
+        title="Drag to adjust · ↑/↓ in the field (Shift ×10, Alt ×0.1)"
         onPointerDown={onLabelPointerDown}
         onPointerMove={onLabelPointerMove}
         onPointerUp={onLabelPointerUp}
@@ -104,12 +109,9 @@ export function NumberInput({
           onBlur={commitText}
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            else if (e.key === 'ArrowUp') {
+            else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
-              nudge(1);
-            } else if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              nudge(-1);
+              nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
             }
           }}
         />

@@ -77,12 +77,17 @@ button.secondary { color: var(--text-dim); }
 /* ---------- layout ---------- */
 .main { display: flex; flex: 1; min-height: 0; }
 .sidebar {
-  width: 305px;
+  width: 340px;
+  flex: none;
+  overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: none;
   background: var(--panel);
   border-right: 1px solid var(--line);
   padding: 8px 12px 40px;
 }
+.sidebar::-webkit-scrollbar,
+.dropout-library-list::-webkit-scrollbar { display: none; }
 .stage { flex: 1; min-width: 0; display: flex; position: relative; }
 .view-switcher {
   position: absolute;
@@ -393,6 +398,7 @@ button.secondary { color: var(--text-dim); }
   padding: 0;
   max-height: 300px;
   overflow-y: auto;
+  scrollbar-width: none;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
