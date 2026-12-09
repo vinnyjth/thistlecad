@@ -1,3 +1,4 @@
+import { pathToRegions, pointInPolygon, type Region } from './svgPath';
 import type { DropoutParams } from './types';
 
 /**
@@ -13,6 +14,9 @@ export interface DropoutShape {
   holes: Pt[][];
   /** Extra solid detail (e.g. socket bosses), drawn/extruded on top */
   bosses: Pt[][];
+  /** Further plate regions beyond `body` (library dropouts: islands,
+   * separate inserts), extruded at plate thickness */
+  plates?: Region[];
 }
 
 function circle(cx: number, cy: number, r: number, n = 40): Pt[] {
@@ -39,9 +43,12 @@ function stadium(x0: number, y0: number, x1: number, y1: number, r: number, n = 
   return pts;
 }
 
-export function dropoutShape(d: DropoutParams): DropoutShape {
+export function dropoutShape(d: DropoutParams, side: 'drive' | 'nondrive' = 'drive'): DropoutShape {
   const r = d.axleDiameter / 2;
   switch (d.style) {
+    case 'library':
+      if (d.library) return libraryShape(d, side);
+      return { body: circle(0, 0, 18), holes: [circle(0, 0, r)], bosses: [] };
     case 'flatPlate':
       return {
         body: [[-14, -12], [-18, 4], [-10, 15], [8, 17], [26, 10], [30, -2], [14, -13]],
@@ -92,6 +99,51 @@ export function dropoutShape(d: DropoutParams): DropoutShape {
       return { body: circle(0, 0, 18), holes: [circle(0, 0, r)], bosses: [] };
     }
   }
+}
+
+const regionCache = new Map<string, Region[]>();
+function regionsOf(d: string): Region[] {
+  let r = regionCache.get(d);
+  if (!r) {
+    r = pathToRegions(d);
+    // Largest region first so it becomes `body`
+    r.sort((a, b) => Math.abs(area(b.outer)) - Math.abs(area(a.outer)));
+    regionCache.set(d, r);
+  }
+  return r;
+}
+
+function area(p: Pt[]): number {
+  let a = 0;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]);
+  return a / 2;
+}
+
+function libraryShape(d: DropoutParams, side: 'drive' | 'nondrive'): DropoutShape {
+  const lib = d.library!;
+  const nd = side === 'nondrive';
+  const plate = regionsOf((nd && lib.areaNondrive) || lib.area);
+  const insertPath = (nd && lib.insertNondrive) || lib.insert;
+  const insert = insertPath ? regionsOf(insertPath) : [];
+  // BikeCAD draws the axle separately, so some plates and UDH hanger inserts
+  // are solid at the axle. Cut the hole wherever that is the case.
+  const axleHole = circle(0, 0, d.axleDiameter / 2);
+  const withAxle = (r: Region): Region =>
+    pointInPolygon([0, 0], r.outer) && !r.holes.some((h) => pointInPolygon([0, 0], h))
+      ? { outer: r.outer, holes: [...r.holes, axleHole] }
+      : r;
+  const [first, ...rest] = [...plate, ...insert].map(withAxle);
+  return {
+    body: first?.outer ?? circle(0, 0, 18),
+    holes: first?.holes ?? [],
+    bosses: lib.bolt ? regionsOf(lib.bolt).map((g) => g.outer) : [],
+    plates: rest,
+  };
+}
+
+/** All solid plate regions of a shape, `body` first. */
+export function plateRegions(s: DropoutShape): Region[] {
+  return [{ outer: s.body, holes: s.holes }, ...(s.plates ?? [])];
 }
 
 export const polyPath = (pts: Pt[], flipY = true): string =>

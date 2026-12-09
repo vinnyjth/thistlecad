@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import { parseLibraryDropout } from '../core/bikecadDropouts';
 import { defaultParams } from '../core/defaults';
+import { defaultDropout, parseDropoutOutline } from '../core/dropouts';
 import type { FrameParams } from '../core/types';
 
 const STORAGE_KEY = 'thistlecad:autosave';
@@ -68,7 +70,17 @@ export function mergeParams(loaded: unknown): FrameParams {
     }
     return out as T;
   };
-  return merge(base, loaded);
+  const out = merge(base, loaded);
+  // Optional dropout fields aren't in the defaults, so merge() skips them.
+  const ld = (loaded as { dropout?: Record<string, unknown> }).dropout;
+  if (ld) {
+    const outline = parseDropoutOutline(JSON.stringify(ld.customOutline ?? null));
+    if (outline) out.dropout.customOutline = outline;
+    const library = parseLibraryDropout(ld.library);
+    if (library) out.dropout.library = library;
+  }
+  if (out.dropout.style === 'library' && !out.dropout.library) out.dropout = defaultDropout();
+  return out;
 }
 
 function loadAutosave(): FrameParams | null {

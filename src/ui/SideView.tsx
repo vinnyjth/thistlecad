@@ -186,7 +186,7 @@ export function SideView({ params, solution: s, showDimensions }: Props) {
         <circle cx={X(P.frontAxle)} cy={Y(P.frontAxle)} r={11} fill={c.fork} stroke="rgba(0,0,0,0.42)" />
 
         {/* dropout under the frame */}
-        <DropoutGlyph dropout={params.dropout} x={P.rearAxle.x} y={P.rearAxle.y} />
+        <DropoutGlyph dropout={params.dropout} x={P.rearAxle.x} y={P.rearAxle.y} angle={D.dropoutAngle} />
 
         {/* Pass 1 — unified dark silhouette (no seams at the joints) */}
         <g fill="rgba(0,0,0,0.42)">

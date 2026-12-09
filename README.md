@@ -50,6 +50,12 @@ npm run build    # production bundle in dist/
   outline polygon (JSON, mm around the axle). Each style sets the chainstay
   and seatstay landing points relative to the axle — fully adjustable — and
   those feed the real stay geometry and miters.
+- **BikeCAD dropout library** — 168 manufacturer dropouts (Paragon, Allotec,
+  BFS, Breadwinner, Tange, UDH plates, sliders, rockers, track ends…),
+  searchable with thumbnails. Each sets the stay socket points from the real
+  part and is drawn aligned to the chainstay in the side and 3D views. The
+  chosen outline is copied into the design, so saved files don't depend on
+  the catalog, which loads on demand.
 - **Quick start** — road / gravel / MTB hardtail / track presets, all
   dimensions editable afterwards.
 - **BikeInsights import** — copy the geometry table from any
@@ -78,6 +84,7 @@ npm run build    # production bundle in dist/
 | `src/core/miter.ts` | General cylinder–cylinder coping (quadratic per circumference angle; handles skew/compound joints, tangent grazes, overhang fallback) |
 | `src/core/clearance.ts` | Point/segment ↔ tire-torus distance |
 | `src/core/dropouts.ts` | Dropout style metadata + custom outline parsing |
+| `src/core/bikecadDropouts.ts`, `src/data/` | BikeCAD dropout catalog (lazy-loaded) + SVG path → polygon conversion (`svgPath.ts`) |
 | `src/core/stl.ts` | Binary STL mesh generation, no 3D library |
 | `src/core/bikeinsights.ts` | Paste-import parser |
 | `src/state/store.ts` | zustand store: history stacks, coalescing, autosave, file I/O |
@@ -93,3 +100,10 @@ Coordinates: BB center at origin, X forward, Y up, Z to the drive side, mm.
   misses its target (e.g. a seatstay wrapping past the seat tube side) — the
   curve falls back to closest approach there; check the fit before cutting.
 - When printing, use 100% / "actual size" and verify the calibration bar.
+
+## Credits
+
+The dropout library in `src/data/bikecad-dropouts.json` comes from
+[BikeCAD](https://www.bikecad.ca) by Brent Curry, used with permission. It is
+built from [dropout-library](https://github.com/vinnyjth/dropout-library) by
+`node scripts/build-bikecad-dropouts.mjs <dropout-library checkout>`.

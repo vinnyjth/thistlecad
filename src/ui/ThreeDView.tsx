@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { dropoutShape } from '../core/dropoutShapes';
+import { dropoutShape, plateRegions } from '../core/dropoutShapes';
 import type { FrameParams, FrameSolution, StayPath, Tube3D } from '../core/types';
 import type { Vec3 } from '../core/vec';
 import { clearanceClass } from './viewUtils';
@@ -77,32 +77,38 @@ function wheelGroup(
   return g;
 }
 
-function dropoutMeshes(params: FrameParams, rearAxle: Vec3): THREE.Group {
+function dropoutMeshes(params: FrameParams, rearAxle: Vec3, angleDeg: number): THREE.Group {
   const g = new THREE.Group();
-  const ds = dropoutShape(params.dropout);
   const toShape = (pts: [number, number][]): THREE.Shape => {
     const s = new THREE.Shape();
     pts.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
     s.closePath();
     return s;
   };
-  const shape = toShape(ds.body);
-  shape.holes = ds.holes.map((h) => {
+  const toPath = (pts: [number, number][]): THREE.Path => {
     const p = new THREE.Path();
-    h.forEach(([x, y], i) => (i === 0 ? p.moveTo(x, y) : p.lineTo(x, y)));
+    pts.forEach(([x, y], i) => (i === 0 ? p.moveTo(x, y) : p.lineTo(x, y)));
     p.closePath();
     return p;
-  });
+  };
   const mat = metal('#5a5b62', 0.4);
   for (const side of [1, -1]) {
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 7, bevelEnabled: false });
+    const ds = dropoutShape(params.dropout, side > 0 ? 'drive' : 'nondrive');
+    const shapes = plateRegions(ds).map((r) => {
+      const s = toShape(r.outer);
+      s.holes = r.holes.map(toPath);
+      return s;
+    });
+    const geo = new THREE.ExtrudeGeometry(shapes, { depth: 7, bevelEnabled: false });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(rearAxle.x, rearAxle.y, side * (params.rearSpacing / 2) - (side > 0 ? 0 : 7));
+    mesh.rotation.z = THREE.MathUtils.degToRad(angleDeg);
     g.add(mesh);
     for (const b of ds.bosses) {
       const bg = new THREE.ExtrudeGeometry(toShape(b), { depth: 11, bevelEnabled: false });
       const bm = new THREE.Mesh(bg, mat);
       bm.position.set(rearAxle.x, rearAxle.y, side * (params.rearSpacing / 2) - (side > 0 ? 2 : 9));
+      bm.rotation.z = THREE.MathUtils.degToRad(angleDeg);
       g.add(bm);
     }
   }
@@ -167,7 +173,7 @@ function buildBike(params: FrameParams, s: FrameSolution): THREE.Group {
   g.add(wheelGroup(new THREE.Vector3(P.frontAxle.x, P.frontAxle.y, 0), params.frontWheel.bsd, params.frontWheel.tireWidth));
 
   // Dropouts
-  g.add(dropoutMeshes(params, P.rearAxle));
+  g.add(dropoutMeshes(params, P.rearAxle, D.dropoutAngle));
 
   // Clearance pinch markers
   for (const [at, val] of [

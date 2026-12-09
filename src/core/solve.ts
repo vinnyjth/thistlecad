@@ -72,18 +72,18 @@ export function solveFrame(p: FrameParams): FrameSolution {
   const ssAtSt = v3(ssOnAxis.x, ssOnAxis.y, p.seatstay.stLateralOffset);
   const csAtBb = v3(0, 0, p.chainstay.bbLateralOffset);
 
-  // Stay landing points on the dropout (attach offsets are in leveled space —
-  // the dropout hangs off the axle however the builder placed it).
-  const csAtDropout = v3(
-    rearAxle.x + p.dropout.csAttach.x,
-    rearAxle.y + p.dropout.csAttach.y,
-    rearAxle.z,
-  );
-  const ssAtDropout = v3(
-    rearAxle.x + p.dropout.ssAttach.x,
-    rearAxle.y + p.dropout.ssAttach.y,
-    rearAxle.z,
-  );
+  // Stay landing points on the dropout. Parametric styles place them in
+  // leveled space; library dropouts are drawn with +x along the axle→BB line
+  // (as BikeCAD does), so their socket points rotate with it.
+  const dropoutTheta =
+    p.dropout.style === 'library' ? Math.atan2(bb.y - rearAxle.y, bb.x - rearAxle.x) : 0;
+  const onDropout = (q: { x: number; y: number }): Vec3 => {
+    const c = Math.cos(dropoutTheta);
+    const s = Math.sin(dropoutTheta);
+    return v3(rearAxle.x + q.x * c - q.y * s, rearAxle.y + q.x * s + q.y * c, rearAxle.z);
+  };
+  const csAtDropout = onDropout(p.dropout.csAttach);
+  const ssAtDropout = onDropout(p.dropout.ssAttach);
 
   const tubes: FrameSolution['tubes'] = {
     headTube: { key: 'headTube', a: htTop, b: htBottom, radius: p.headTube.diameter / 2 },
@@ -181,6 +181,7 @@ export function solveFrame(p: FrameParams): FrameSolution {
       downTubeLength: dist(dtAtBb, dtAtHt),
       headTubeBottomHeight: htBottom.y - groundY,
       attitude: rad2deg(theta),
+      dropoutAngle: rad2deg(dropoutTheta),
     },
   };
 }

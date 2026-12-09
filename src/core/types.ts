@@ -43,19 +43,38 @@ export type DropoutStyle =
   | 'roadQR'
   | 'sliding'
   | 'rocker'
-  | 'custom';
+  | 'custom'
+  | 'library';
+
+/** A manufacturer dropout from the BikeCAD library, snapshotted into the
+ * design so saved files don't depend on the catalog. Outlines are SVG path
+ * data (even-odd) in dropout-local mm: axle at the origin, +x along the
+ * chainstay toward the BB, +y up. */
+export interface LibraryDropout {
+  key: string;
+  name: string;
+  area: string;
+  areaNondrive?: string;
+  insert?: string;
+  insertNondrive?: string;
+  bolt?: string;
+  detail?: string;
+}
 
 export interface DropoutParams {
   style: DropoutStyle;
   /** Axle diameter: 12 = thru-axle, 10 = QR */
   axleDiameter: number;
   /** Chainstay centerline landing point relative to the axle, side view mm
-   * (+x forward, +y up) */
+   * (+x forward, +y up). For style 'library' the axes are dropout-local:
+   * +x runs along the axle→BB line. */
   csAttach: { x: number; y: number };
   /** Seatstay centerline landing point relative to the axle */
   ssAttach: { x: number; y: number };
   /** For style 'custom': closed outline polygon, mm relative to the axle */
   customOutline?: [number, number][];
+  /** For style 'library': the chosen BikeCAD dropout */
+  library?: LibraryDropout;
 }
 
 export type TubeColorKey =
@@ -211,5 +230,8 @@ export interface FrameSolution {
     headTubeBottomHeight: number;
     /** How far the whole bike was rotated to sit level, degrees (+ = nose up) */
     attitude: number;
+    /** Dropout rotation in the side view, degrees CCW (library dropouts
+     * align with the axle→BB line; parametric styles stay at 0) */
+    dropoutAngle: number;
   };
 }
